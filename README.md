@@ -10,7 +10,7 @@
 
 <img src="docs/screenshots/toolbar-expanded.png" width="760" alt="展开状态">
 
-[![Release](https://img.shields.io/badge/release-v1.4.1-4a90d9)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.4.2-4a90d9)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-6d8398)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-9aadbe)](#兼容性)
 

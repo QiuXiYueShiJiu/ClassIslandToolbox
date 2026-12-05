@@ -1,4 +1,4 @@
-// 教学助手 v1.4.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.4.2.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -1194,16 +1194,25 @@ public class ToolboxWindow : Window
     {
         base.OnOpened(e);
 
-        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         if (_settings.WindowX == int.MinValue || _settings.WindowY == int.MinValue)
         {
-            if (screen is not null)
+            if (!PlaceAtDefaultCorner())
             {
-                var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
-                var size = (int)Math.Ceiling(_settings.Diameter * scaling);
-                Position = new PixelPoint(
-                    screen.WorkingArea.X + screen.WorkingArea.Width - size - (int)(48 * scaling),
-                    screen.WorkingArea.Y + screen.WorkingArea.Height - size - (int)(48 * scaling));
+                // 窗口刚打开的那一刻可能还没挂到任何屏幕上（Screens 拿不到），
+                // 这时就摆不了位置，窗口会停在 (0,0) —— 看起来就是"跑到左上角"。
+                // 等这一轮消息循环走完、窗口真正落到屏幕上再补摆一次。
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (_settings.WindowX != int.MinValue || _settings.WindowY != int.MinValue)
+                    {
+                        return;
+                    }
+
+                    if (PlaceAtDefaultCorner())
+                    {
+                        CaptureAnchor();
+                    }
+                }, DispatcherPriority.Background);
             }
         }
         else
@@ -1217,6 +1226,34 @@ public class ToolboxWindow : Window
 
         _topmost = new TopmostEnforcer(this);
         _topmost.Attach();
+    }
+
+    /// <summary>
+    /// 第一次出现时把圆钮摆到主屏<b>左下角</b>，离左边、下边各留一点空。
+    /// </summary>
+    /// <remarks>
+    /// 位置是物理像素，<c>WorkingArea</c> 已经扣掉了任务栏，所以圆钮不会压在任务栏上。
+    /// 这里只负责算出坐标，夹回屏幕和锚点同步由调用方处理。
+    /// </remarks>
+    /// <returns>拿到屏幕并摆好了返回 <c>true</c>；屏幕还没就绪返回 <c>false</c>。</returns>
+    private bool PlaceAtDefaultCorner()
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null)
+        {
+            return false;
+        }
+
+        var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+        var margin = (int)Math.Round(48 * scaling);
+        var size = (int)Math.Ceiling(_settings.Diameter * scaling);
+
+        Position = new PixelPoint(
+            screen.WorkingArea.X + margin,
+            screen.WorkingArea.Y + screen.WorkingArea.Height - size - margin);
+
+        ClampToScreen();
+        return true;
     }
 
     /// <summary>
