@@ -1,4 +1,4 @@
-// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -24,12 +24,20 @@ public sealed class PhraseBank
     public const string NamePlaceholder = "{name}";
 
     private readonly string _path;
+    private readonly string[] _examples;
     private List<string> _phrases = [];
     private int _lastIndex = -1;
 
-    public PhraseBank(string path)
+    /// <param name="path">文案文件路径。</param>
+    /// <param name="examples">
+    /// 文件不存在时写进去的示例（含注释）。注释掉的那几行会告诉用户格式，
+    /// 剩下的几行就是能直接用的默认文案。
+    /// </param>
+    public PhraseBank(string path, string[]? examples = null)
     {
         _path = path;
+        _examples = examples ?? [];
+        EnsureFile();
         Reload();
     }
 
@@ -41,6 +49,38 @@ public sealed class PhraseBank
 
     /// <summary>当前读到的文案（已去掉空行和注释）。</summary>
     public IReadOnlyList<string> Phrases => _phrases;
+
+    /// <summary>
+    /// 文件不存在就写一份带示例的模板，返回这次是不是真的新建了。
+    /// </summary>
+    /// <remarks>
+    /// 用户第一次打开设置页/第一次抽人时，插件目录里总是有一条能用的文案，
+    /// 不用先猜一个文件名再自己新建。
+    /// </remarks>
+    public bool EnsureFile()
+    {
+        try
+        {
+            if (File.Exists(_path))
+            {
+                return false;
+            }
+
+            var dir = System.IO.Path.GetDirectoryName(_path);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllLines(_path, _examples);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 写不了就退回"没有文案"，不影响抽人。
+            return false;
+        }
+    }
 
     /// <summary>
     /// 重新读一遍文件。

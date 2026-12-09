@@ -1837,8 +1837,17 @@ internal static class Program
 
             Check(repeats == 0, "连续两次不会挑到同一条");
 
-            var empty = new PhraseBank(Path.Combine(dir, "不存在.txt"));
-            Check(empty.Count == 0 && empty.Pick("王五") == "王五", "没有文案时直接用名字");
+            // 文件不存在：自动写一份带示例的模板（连目录一起建）。
+            var autoPath = Path.Combine(dir, "自动生成", "文案.txt");
+            var auto = new PhraseBank(autoPath, new[] { "# 注释不参与", "请 {name} 同学" });
+            Check(File.Exists(autoPath), "文件不存在时自动生成");
+            Check(auto.Count == 1 && auto.Pick("王五") == "请 王五 同学",
+                "生成出来的示例能直接用");
+
+            // 用户把内容全删/全注释掉：退回"直接用名字"，不影响抽人。
+            File.WriteAllLines(autoPath, new[] { "# 只剩注释" });
+            auto.Reload();
+            Check(auto.Count == 0 && auto.Pick("王五") == "王五", "一条可用文案都没有时直接用名字");
 
             File.WriteAllLines(path, new[] { "只留一条 {name}" });
             bank.Reload();

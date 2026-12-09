@@ -42,6 +42,7 @@ public class ToolboxHostService
     public int NotifyPhraseCount => 0;
     public int RevealPhraseCount => 0;
     public void ReloadPhrases() { }
+    public void EnsurePhrasesFile(string? path) { }
     public void SaveSettings() { }
     public void SaveStats() { }
     public void SaveAll() { }

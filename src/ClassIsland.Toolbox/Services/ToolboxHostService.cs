@@ -1,4 +1,4 @@
-// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.IO;
 using System.Linq;
@@ -22,6 +22,27 @@ public class ToolboxHostService : IHostedService
     private readonly string _settingsPath;
     private readonly string _statsPath;
     private readonly string _configFolder;
+    // 第一次运行自动写进 txt 的示例。注释行讲格式，其余几条能直接用。
+    private static readonly string[] NotifyPhraseExamples =
+    [
+        "# 一行一条：抽到谁，就把 {name} 换成谁；不写 {name} 就整条原样显示。",
+        "# 空行、# 开头的行会被跳过。改完在设置里点「重载」。",
+        "请 {name} 同学回答这个问题",
+        "有请 {name} 同学来试一试",
+        "{name}，这道题你怎么看？",
+        "下面请 {name} 同学讲一下思路"
+    ];
+
+    private static readonly string[] RevealPhraseExamples =
+    [
+        "# 一行一条：会显示在屏幕中央的大字窗口里，{name} 换成抽到的人。",
+        "# 空行、# 开头的行会被跳过。改完在设置里点「重载」。",
+        "请 {name} 同学",
+        "{name}",
+        "上台讲一讲",
+        "{name}，请回答"
+    ];
+
     private readonly PhraseBank _notifyPhrases;
     private readonly PhraseBank _revealPhrases;
 
@@ -41,8 +62,8 @@ public class ToolboxHostService : IHostedService
         _statsPath = Path.Combine(pluginConfigFolder, "幸运抽签统计.json");
 
         // 点名文案：一行一条，随机抽一条。放在配置目录里，用记事本就能改。
-        _notifyPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "提醒文案.txt"));
-        _revealPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "中心文案.txt"));
+        _notifyPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "提醒文案.txt"), NotifyPhraseExamples);
+        _revealPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "中心文案.txt"), RevealPhraseExamples);
     }
 
     #region 状态
@@ -81,6 +102,19 @@ public class ToolboxHostService : IHostedService
     public int RevealPhraseCount => _revealPhrases.Count;
 
     /// <summary>改完文案文件后重新读一遍。</summary>
+    /// <summary>文件不在就先按示例生成一份，再交给设置页去打开。</summary>
+    public void EnsurePhrasesFile(string? path)
+    {
+        if (string.Equals(path, _notifyPhrases.Path, StringComparison.Ordinal))
+        {
+            _notifyPhrases.EnsureFile();
+        }
+        else if (string.Equals(path, _revealPhrases.Path, StringComparison.Ordinal))
+        {
+            _revealPhrases.EnsureFile();
+        }
+    }
+
     public void ReloadPhrases()
     {
         _notifyPhrases.Reload();

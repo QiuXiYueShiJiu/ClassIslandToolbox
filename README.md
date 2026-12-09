@@ -10,7 +10,7 @@
 
 <img src="docs/screenshots/toolbar-expanded.png" width="760" alt="展开状态">
 
-[![Release](https://img.shields.io/badge/release-v1.5.0-4a90d9)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.5.1-4a90d9)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-6d8398)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-9aadbe)](#兼容性)
 
@@ -47,6 +47,7 @@
 
 通知里那句「请 X 同学回答这个问题」，和中央大字窗口里的大字，都可以换成你自己写的：
 
+- 第一次装好/第一次点「打开文件」时，插件会在自己的配置目录里**自动生成两份带示例的 txt**，路径就写在设置页那一行
 - 插件设置 →「点名文案」→「打开文件」，改 txt：**一行一条**，空行和 `#` 开头的行会被跳过
 - 想在文案里放名字，就写占位符 `{name}`，比如 `请 {name} 同学来黑板上写一下这道题`；不写就整条原样显示
 - 保存后点「重载」立刻生效，不用重启 ClassIsland
@@ -140,7 +141,7 @@ dotnet build src/ClassIsland.Toolbox/ClassIsland.Toolbox.csproj -c Release
 
 ### 测试
 
-`tests/TbTest` 是一个**无头 Avalonia** 的 UI 冒烟测试，222 项断言，会真的把工具条和设置页画一遍并截图到 `/tmp/tbshots`：
+`tests/TbTest` 是一个**无头 Avalonia** 的 UI 冒烟测试，224 项断言，会真的把工具条和设置页画一遍并截图到 `/tmp/tbshots`：
 
 ```bash
 dotnet run --project tests/TbTest/TbTest.csproj -c Release
