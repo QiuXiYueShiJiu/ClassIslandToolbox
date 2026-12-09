@@ -1,15 +1,17 @@
-// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.6.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using ClassIsland.Toolbox.Interop;
+using ClassIsland.Toolbox.Models;
 
 namespace ClassIsland.Toolbox.Views;
 
@@ -40,6 +42,10 @@ public class RevealWindow : Window
     private static readonly Color CloudFill = Color.FromArgb(0xFF, 0xFA, 0xFD, 0xFF);
     private static readonly Color NameColor = Color.FromRgb(0x1F, 0x6F, 0xD4);
     private static readonly Color LeadColor = Color.FromRgb(0x8A, 0x9E, 0xB1);
+
+    private static readonly IBrush NameBrush = new SolidColorBrush(NameColor);
+
+    private static readonly IBrush LeadBrush = new SolidColorBrush(LeadColor);
 
     /// <summary>
     /// 名字用的字体。
@@ -117,7 +123,6 @@ public class RevealWindow : Window
         IsHitTestVisible = false;
     }
 
-    private readonly TextBlock _lead;
     private readonly TextBlock _nameText;
     private readonly StackPanel _lines;
     private readonly CloudButtonSurface _cloud;
@@ -132,10 +137,23 @@ public class RevealWindow : Window
     /// <param name="name">要显示的名字。</param>
     /// <param name="fontSize">字号（逻辑像素）。云的大小是按它推出来的。</param>
     /// <param name="hold">停留多久之后自己淡出。</param>
-    public static void Show(string name, double fontSize, TimeSpan hold)
+    public static void Show(string text, double fontSize, TimeSpan hold)
     {
         var window = Ensure(hold, fontSize);
-        window.ShowName(name, fontSize, hold);
+        window.ShowText(text, fontSize, hold);
+    }
+
+    /// <summary>
+    /// 亮出一句「模板 + 名字」：模板里的占位符处用大字写名字，其余文字小字淡灰。
+    /// </summary>
+    /// <param name="template">文案模板，可能有多行、可能含占位符。</param>
+    /// <param name="name">抽到的名字。</param>
+    /// <param name="fontSize">名字的字号（逻辑像素）。</param>
+    /// <param name="hold">停留多久之后自己淡出。</param>
+    public static void ShowPhrase(string template, string name, double fontSize, TimeSpan hold)
+    {
+        var window = Ensure(hold, fontSize);
+        window.ShowPhraseText(template, name, fontSize, hold);
     }
 
     /// <summary>把当前开着的弹窗立刻收掉（比如插件停止时）。</summary>
@@ -159,19 +177,7 @@ public class RevealWindow : Window
     {
         ConfigureWindow();
 
-        // 第一行「有请——」：小字、灰色、靠左。
-        // 靠左是刻意的——它是一句引子，跟下面居中的名字拉开，看着才像"念到名字"。
-        _lead = new TextBlock
-        {
-            Text = "有请——",
-            FontSize = fontSize * 0.24,
-            FontFamily = UiFont,
-            Foreground = new SolidColorBrush(LeadColor),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(fontSize * 0.10, 0, 0, fontSize * 0.08)
-        };
-
-        // 第二行：名字。大字、蓝色、加粗。
+        // 名字：大字、蓝色、加粗。自定义文案里的其余文字会作为小字淡灰的 Run 拼进来。
         _nameText = new TextBlock
         {
             FontSize = fontSize,
@@ -189,7 +195,7 @@ public class RevealWindow : Window
             Orientation = Orientation.Vertical,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Children = { _lead, _nameText }
+            Children = { _nameText }
         };
 
         // 整朵云就是一个控件，把名字压在上面。
@@ -232,19 +238,117 @@ public class RevealWindow : Window
             fontSize * CloudPaddingX,
             fontSize * CloudPaddingBottom);
 
-    /// <summary>复用当前窗口显示一个名字。</summary>
-    private void ShowName(string name, double fontSize, TimeSpan hold)
+    /// <summary>复用当前窗口显示一整句（提示语等），整句同字号。</summary>
+    private void ShowText(string text, double fontSize, TimeSpan hold)
     {
         // 自定义文案可能是一整句话，按原字号会糊满半个屏幕，先按屏幕大小挑字号。
-        var (size, maxWidth) = FitToScreen(name, fontSize);
+        var (size, maxWidth) = FitToScreen(text, fontSize);
 
-        _nameText.Text = name;
+        _nameText.Inlines = new InlineCollection
+        {
+            new Run
+            {
+                Text = text,
+                FontSize = size,
+                FontWeight = FontWeight.Bold,
+                Foreground = NameBrush
+            }
+        };
         _nameText.FontSize = size;
         _nameText.MaxWidth = maxWidth;
-        _lead.FontSize = size * 0.24;
-        _lead.Margin = new Thickness(size * 0.10, 0, 0, size * 0.08);
         ApplyScale(size);
         Bump(hold);
+    }
+
+    /// <summary>复用当前窗口显示「模板 + 名字」。</summary>
+    private void ShowPhraseText(string template, string name, double fontSize, TimeSpan hold)
+    {
+        var (size, maxWidth) = FitPhrase(template, name, fontSize);
+
+        _nameText.Inlines = BuildInlines(template, name, size);
+        _nameText.FontSize = size;
+        _nameText.MaxWidth = maxWidth;
+        ApplyScale(size);
+        Bump(hold);
+    }
+
+    /// <summary>
+    /// 把模板按占位符拆开：占位符处是名字（大字），其余是普通文字（小字淡灰）。
+    /// </summary>
+    /// <remarks>
+    /// 模板里的 <c>\n</c> 已经在读文件时换成了真正的换行，这里再按换行拆成 <see cref="LineBreak"/>。
+    /// </remarks>
+    private static InlineCollection BuildInlines(string template, string name, double size)
+    {
+        var inlines = new InlineCollection();
+        var small = Math.Max(9.0, size * 0.30);
+        var hasName = false;
+        var start = 0;
+
+        while (start <= template.Length)
+        {
+            var at = template.IndexOf(PhraseBank.NamePlaceholder, start, StringComparison.Ordinal);
+            AppendPlain(inlines, at < 0 ? template[start..] : template[start..at], small);
+
+            if (at < 0)
+            {
+                break;
+            }
+
+            hasName = true;
+            inlines.Add(NameRun(name, size));
+            start = at + PhraseBank.NamePlaceholder.Length;
+        }
+
+        if (hasName)
+        {
+            return inlines;
+        }
+
+        // 模板里没写占位符：名字仍然要用大字，单独接在后面。
+        if (inlines.Count > 0)
+        {
+            inlines.Add(new LineBreak());
+        }
+
+        inlines.Add(NameRun(name, size));
+        return inlines;
+    }
+
+    private static Run NameRun(string name, double size) => new()
+    {
+        Text = name,
+        FontSize = size,
+        FontWeight = FontWeight.Bold,
+        Foreground = NameBrush
+    };
+
+    private static void AppendPlain(InlineCollection inlines, string text, double small)
+    {
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (i > 0)
+            {
+                inlines.Add(new LineBreak());
+            }
+
+            if (lines[i].Length > 0)
+            {
+                inlines.Add(new Run
+                {
+                    Text = lines[i],
+                    FontSize = small,
+                    FontWeight = FontWeight.Normal,
+                    Foreground = LeadBrush
+                });
+            }
+        }
     }
 
     /// <summary>
@@ -291,6 +395,56 @@ public class RevealWindow : Window
         };
 
         return formatted.Height;
+    }
+
+    /// <summary>
+    /// 给「模板 + 名字」挑字号和宽度：长文案要能折行，不能顶出屏幕。
+    /// </summary>
+    private (double FontSize, double MaxWidth) FitPhrase(string template, string name, double fontSize)
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null)
+        {
+            return (fontSize, Math.Max(280, fontSize * 4.6));
+        }
+
+        var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+        var maxWidth = Math.Min(screen.WorkingArea.Width / scaling * 0.86, 1500);
+        var maxHeight = Math.Min(screen.WorkingArea.Height / scaling * 0.55, 900);
+
+        var minimum = fontSize / 3;
+        var size = fontSize;
+        while (size > minimum)
+        {
+            if (MeasurePhraseHeight(template, name, size, TextWidth(size, maxWidth)) <= maxHeight)
+            {
+                break;
+            }
+
+            size *= 0.92;
+        }
+
+        return (Math.Max(size, minimum), TextWidth(Math.Max(size, minimum), maxWidth));
+    }
+
+    /// <summary>扣掉云两边的留白之后，文字实际能用多宽。</summary>
+    private static double TextWidth(double size, double maxWidth) =>
+        Math.Max(180.0, maxWidth - size * CloudPaddingX * 2);
+
+    /// <summary>按给定字号折行后有多高（混合字号，用真正的 TextBlock 量）。</summary>
+    private static double MeasurePhraseHeight(string template, string name, double size, double width)
+    {
+        var probe = new TextBlock
+        {
+            Inlines = BuildInlines(template, name, size),
+            FontFamily = UiFont,
+            TextWrapping = TextWrapping.Wrap,
+            TextAlignment = TextAlignment.Center,
+            MaxWidth = width
+        };
+
+        probe.Measure(new Size(width, double.PositiveInfinity));
+        return probe.DesiredSize.Height;
     }
 
     /// <summary>缩一下再弹回来，给出「换了一个」的反馈，比原地换内容更容易察觉。</summary>

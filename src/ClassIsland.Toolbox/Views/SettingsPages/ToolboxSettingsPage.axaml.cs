@@ -1,4 +1,4 @@
-// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.6.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -303,9 +303,12 @@ public partial class ToolboxSettingsPage : SettingsPageBase, INotifyPropertyChan
             return "插件未就绪。";
         }
 
+        const string Rule =
+            "一行一条，随机抽一条；{name} 换成抽到的人，写 \\n 表示换行。";
+
         return count == 0
-            ? $"{path}\n一行一条，随机抽一条；想带名字就写 {PhraseBank.NamePlaceholder}。还没有文案，现在直接用抽到的名字。"
-            : $"{path}\n一行一条，随机抽一条；想带名字就写 {PhraseBank.NamePlaceholder}。当前 {count} 条，{what}时随机选一条。";
+            ? $"{path}\n{Rule}还没有文案，现在直接用抽到的名字。"
+            : $"{path}\n{Rule}当前 {count} 条，{what}时随机选一条。";
     }
 
     private void OnOpenRevealPhrases(object? sender, RoutedEventArgs e)

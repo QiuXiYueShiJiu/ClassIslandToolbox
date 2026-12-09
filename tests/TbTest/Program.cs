@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Media;
@@ -1039,7 +1040,7 @@ internal static class Program
             {
                 var longText = string.Concat(
                     Enumerable.Repeat("这道题请张三同学来讲讲你的思路，大家注意听", 6));
-                Invoke(window, "ShowName", longText, 148.0, TimeSpan.FromSeconds(30));
+                Invoke(window, "ShowText", longText, 148.0, TimeSpan.FromSeconds(30));
                 Settle(window);
                 Thread.Sleep(120);
                 Dispatcher.UIThread.RunJobs();
@@ -1053,6 +1054,44 @@ internal static class Program
                 Check(nameText.FontSize < 148, $"长文案会把字号缩下来（148 → {nameText.FontSize:F0}）");
                 Check(window.Bounds.Width <= screenWidth,
                     $"长文案不糊出屏幕（宽 {window.Bounds.Width:F0} ≤ {screenWidth:F0}）");
+            }
+
+            // 「模板 + 名字」：占位符处大字，其余小字淡灰；\n 断行；长模板要能折行。
+            {
+                var phrase = "有请—— {name} 同学\n上台讲一讲你的思路";
+                var longName = "张三同学这道题请你来讲一讲你的思路大家注意听";
+                Invoke(window, "ShowPhraseText", phrase, longName, 148.0, TimeSpan.FromSeconds(30));
+                Settle(window);
+                Thread.Sleep(120);
+                Dispatcher.UIThread.RunJobs();
+
+                var nameText = Field<TextBlock>(window, "_nameText");
+                var runs = nameText.Inlines!.OfType<Run>().ToList();
+                var nameRuns = runs.Where(r => r.Text == longName).ToList();
+                var small = runs.Where(r => r.Text != longName).ToList();
+
+                Check(nameRuns.Count == 1, "占位符处画成名字");
+                Check(small.Count >= 2 && small.All(r => r.FontSize < nameRuns[0].FontSize),
+                    $"其余文字都比名字小（{small.Count} 段）");
+                Check(nameText.Inlines!.OfType<LineBreak>().Any(), "模板里的换行变成真正的换行");
+                Check(nameText.FontSize < 148, $"长模板也会把字号缩下来（148 → {nameText.FontSize:F0}）");
+
+                var screen2 = window.Screens.Primary;
+                var screenWidth2 = screen2 is null
+                    ? 1920
+                    : screen2.WorkingArea.Width / (screen2.Scaling <= 0 ? 1 : screen2.Scaling);
+                Check(window.Bounds.Width <= screenWidth2,
+                    $"长模板不糊出屏幕（宽 {window.Bounds.Width:F0} ≤ {screenWidth2:F0}）");
+
+                Capture(window, "reveal-phrase.png", "中心文案：名字大字 + 其余淡灰小字");
+
+                // 真实用法：一句引子 + 普通名字。
+                Invoke(window, "ShowPhraseText", "有请—— {name} 同学", "张三", 148.0,
+                    TimeSpan.FromSeconds(30));
+                Settle(window);
+                Thread.Sleep(120);
+                Dispatcher.UIThread.RunJobs();
+                Capture(window, "reveal-phrase-real.png", "中心文案：有请—— 名字 同学");
             }
 
             RevealWindow.CloseCurrent();
@@ -1852,6 +1891,21 @@ internal static class Program
             File.WriteAllLines(path, new[] { "只留一条 {name}" });
             bank.Reload();
             Check(bank.Count == 1 && bank.Pick("赵六") == "只留一条 赵六", "改完文件重载立刻生效");
+
+            // 文件里的 \n 表示换行。
+            File.WriteAllLines(path, new[] { "第一行\\n第二行" });
+            bank.Reload();
+            Check(bank.Count == 1 && bank.Pick("张三") == "第一行\n第二行", "文件里的 \\n 变成换行");
+
+            // Sample 保留占位符，给「名字单独排版」用。
+            var sample = bank.Sample("张三");
+            Check(sample.Template == "第一行\n第二行" && sample.Name == "张三",
+                "Sample 原样带回模板和名字");
+            File.WriteAllLines(path, new[] { "有请 {name} 同学" });
+            bank.Reload();
+            var withName = bank.Sample("钱七");
+            Check(withName.Template == "有请 {name} 同学" && withName.Name == "钱七",
+                "Sample 不提前替换占位符");
         }
         catch (Exception ex)
         {

@@ -1,4 +1,4 @@
-// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.6.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -105,7 +105,8 @@ public sealed class PhraseBank
                         continue;
                     }
 
-                    phrases.Add(line);
+                    // 文件里用 \n 表示换行，一行就能写完一句多行的话。
+                    phrases.Add(line.Replace("\\n", "\n", StringComparison.Ordinal).Trim('\n'));
                 }
             }
         }
@@ -135,17 +136,47 @@ public sealed class PhraseBank
             return name;
         }
 
+        return Fill(_phrases[NextIndex()], name);
+    }
+
+    /// <summary>
+    /// 随机挑一条，但<b>不</b>把占位符换掉——给需要把名字单独排版的地方用。
+    /// </summary>
+    /// <remarks>
+    /// 屏幕中央那朵云要把名字用大字、其余文字用淡灰小字分开画，
+    /// 所以必须知道占位符在哪，不能先拼成一整句。
+    /// </remarks>
+    public PhraseSample Sample(string name)
+    {
+        if (_phrases.Count == 0)
+        {
+            return new PhraseSample(NamePlaceholder, name);
+        }
+
+        return new PhraseSample(_phrases[NextIndex()], name);
+    }
+
+    /// <summary>挑一条的下标，连续两次不重复（两条以上时）。</summary>
+    private int NextIndex()
+    {
+        if (_phrases.Count == 1)
+        {
+            return 0;
+        }
+
         var index = Random.Shared.Next(_phrases.Count);
-        if (_phrases.Count > 1 && index == _lastIndex)
+        if (index == _lastIndex)
         {
             index = (index + 1) % _phrases.Count;
         }
 
         _lastIndex = index;
-        return Fill(_phrases[index], name);
+        return index;
     }
 
     /// <summary>把一条文案里的占位符换成名字；没有占位符就原样返回。</summary>
     public static string Fill(string phrase, string name) =>
         phrase.Replace(NamePlaceholder, name, StringComparison.Ordinal);
+    /// <summary>一条文案模板 + 抽到的名字（模板里还留着占位符）。</summary>
+    public readonly record struct PhraseSample(string Template, string Name);
 }

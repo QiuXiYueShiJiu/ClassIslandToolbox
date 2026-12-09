@@ -1,4 +1,4 @@
-// 教学助手 v1.5.1.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.6.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.IO;
 using System.Linq;
@@ -35,12 +35,12 @@ public class ToolboxHostService : IHostedService
 
     private static readonly string[] RevealPhraseExamples =
     [
-        "# 一行一条：会显示在屏幕中央的大字窗口里，{name} 换成抽到的人。",
-        "# 空行、# 开头的行会被跳过。改完在设置里点「重载」。",
-        "请 {name} 同学",
-        "{name}",
-        "上台讲一讲",
-        "{name}，请回答"
+        "# 一行一条：显示在屏幕中央，{name} 换成抽到的人，其余文字是淡灰小字。",
+        "# 想换行就写 \\n；空行、# 开头的行会被跳过，改完在设置里点「重载」。",
+        "有请—— {name}",
+        "{name}，请回答",
+        "有请 {name} 同学\\n上台讲一讲",
+        "{name}"
     ];
 
     private readonly PhraseBank _notifyPhrases;
@@ -284,8 +284,8 @@ public class ToolboxHostService : IHostedService
             return;
         }
 
-        // 自定义文案：没有配置时 Pick 直接返回名字，和以前一样。
-        Reveal(_revealPhrases.Pick(name), isHint: false);
+        // 自定义文案：模板里的名字用大字、其余文字用淡灰小字。
+        RevealPhrase(_revealPhrases.Sample(name));
 
         if (_settings.ShowNotification)
         {
@@ -303,6 +303,16 @@ public class ToolboxHostService : IHostedService
         RevealWindow.Show(
             text,
             isHint ? _settings.RevealFontSize * 0.42 : _settings.RevealFontSize,
+            TimeSpan.FromSeconds(Math.Clamp(_settings.RevealSeconds, 0.5, 30)));
+    }
+
+    /// <summary>在屏幕中央的云上亮一条「模板 + 名字」。</summary>
+    private void RevealPhrase(PhraseBank.PhraseSample sample)
+    {
+        RevealWindow.ShowPhrase(
+            sample.Template,
+            sample.Name,
+            _settings.RevealFontSize,
             TimeSpan.FromSeconds(Math.Clamp(_settings.RevealSeconds, 0.5, 30)));
     }
 
