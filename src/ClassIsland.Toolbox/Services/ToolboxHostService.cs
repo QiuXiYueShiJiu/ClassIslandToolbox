@@ -1,4 +1,4 @@
-// 教学助手 v1.4.2.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.IO;
 using System.Linq;
@@ -22,6 +22,8 @@ public class ToolboxHostService : IHostedService
     private readonly string _settingsPath;
     private readonly string _statsPath;
     private readonly string _configFolder;
+    private readonly PhraseBank _notifyPhrases;
+    private readonly PhraseBank _revealPhrases;
 
     private ToolboxSettings _settings = new();
     private PickStats _stats = new();
@@ -37,6 +39,10 @@ public class ToolboxHostService : IHostedService
         _settingsPath = Path.Combine(pluginConfigFolder, "settings.json");
         // 幸运抽签次数历史单独一份：它是公平幸运抽签的唯一依据，不和一堆开关混在一个文件里。
         _statsPath = Path.Combine(pluginConfigFolder, "幸运抽签统计.json");
+
+        // 点名文案：一行一条，随机抽一条。放在配置目录里，用记事本就能改。
+        _notifyPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "提醒文案.txt"));
+        _revealPhrases = new PhraseBank(Path.Combine(pluginConfigFolder, "中心文案.txt"));
     }
 
     #region 状态
@@ -61,6 +67,25 @@ public class ToolboxHostService : IHostedService
 
     /// <summary>幸运抽签统计文件路径。</summary>
     public string StatsPath => _statsPath;
+
+    /// <summary>「发 ClassIsland 提醒」用的自定义文案文件。</summary>
+    public string NotifyPhrasesPath => _notifyPhrases.Path;
+
+    /// <summary>屏幕中央大字用的自定义文案文件。</summary>
+    public string RevealPhrasesPath => _revealPhrases.Path;
+
+    /// <summary>提醒文案当前有几条。</summary>
+    public int NotifyPhraseCount => _notifyPhrases.Count;
+
+    /// <summary>中央大字文案当前有几条。</summary>
+    public int RevealPhraseCount => _revealPhrases.Count;
+
+    /// <summary>改完文案文件后重新读一遍。</summary>
+    public void ReloadPhrases()
+    {
+        _notifyPhrases.Reload();
+        _revealPhrases.Reload();
+    }
 
     /// <summary>插件配置目录。拍照存原图、名单、设置都在里面。</summary>
     public string ConfigFolder => _configFolder;
@@ -225,7 +250,8 @@ public class ToolboxHostService : IHostedService
             return;
         }
 
-        Reveal(name, isHint: false);
+        // 自定义文案：没有配置时 Pick 直接返回名字，和以前一样。
+        Reveal(_revealPhrases.Pick(name), isHint: false);
 
         if (_settings.ShowNotification)
         {
@@ -268,7 +294,7 @@ public class ToolboxHostService : IHostedService
                 x.Duration = TimeSpan.FromSeconds(0.9);
                 x.IsSpeechEnabled = false;
             }),
-            OverlayContent = NotificationContent.CreateSimpleTextContent(name, factory: x =>
+            OverlayContent = NotificationContent.CreateSimpleTextContent(_notifyPhrases.Pick(name), factory: x =>
             {
                 x.Duration = TimeSpan.FromSeconds(Math.Clamp(_settings.RevealSeconds + 2.0, 2.0, 30));
                 x.IsSpeechEnabled = false;

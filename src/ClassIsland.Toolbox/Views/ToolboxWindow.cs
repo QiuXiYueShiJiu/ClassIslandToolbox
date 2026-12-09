@@ -1,4 +1,4 @@
-// 教学助手 v1.4.2.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -204,6 +204,21 @@ public class ToolboxWindow : Window
 
     private bool _expanded;
     private bool _repositionPending;
+
+    /// <summary>默认位置还没摆好（窗口还没挂到屏幕上，算不出屏幕区域）。</summary>
+    private bool _defaultPositionPending;
+
+    /// <summary>
+    /// 位置是否已经确定。
+    /// </summary>
+    /// <remarks>
+    /// 没确定之前不往设置里写坐标——老版本就是在这里把 (0,0) 存了进去，
+    /// 之后每次启动都停在左上角，怎么改默认位置都不生效。
+    /// </remarks>
+    private bool _positionReady;
+
+    /// <summary>补摆默认位置用的重试计时器。</summary>
+    private DispatcherTimer? _placementTimer;
 
     /// <summary>正在显示「xxx 正在打开」那条消息（此时工具条的图标全部藏起来）。</summary>
     private bool _showingMessage;
@@ -1194,30 +1209,45 @@ public class ToolboxWindow : Window
     {
         base.OnOpened(e);
 
-        if (_settings.WindowX == int.MinValue || _settings.WindowY == int.MinValue)
+        // SizeToContent 的最终尺寸要等一次布局才出来。不先跑一遍的话，
+        // 下面 ClampToScreen 会拿 Avalonia 默认的 1024x768 当窗口大小去夹，
+        // 靠底边的位置会被硬抬到屏幕纵向中间。
+        try
         {
-            if (!PlaceAtDefaultCorner())
-            {
-                // 窗口刚打开的那一刻可能还没挂到任何屏幕上（Screens 拿不到），
-                // 这时就摆不了位置，窗口会停在 (0,0) —— 看起来就是"跑到左上角"。
-                // 等这一轮消息循环走完、窗口真正落到屏幕上再补摆一次。
-                Dispatcher.UIThread.Post(() =>
-                {
-                    if (_settings.WindowX != int.MinValue || _settings.WindowY != int.MinValue)
-                    {
-                        return;
-                    }
+            UpdateLayout();
+        }
+        catch (Exception)
+        {
+            // 布局还没准备好就交给后面的 SizeChanged / 重试兜底。
+        }
 
-                    if (PlaceAtDefaultCorner())
-                    {
-                        CaptureAnchor();
-                    }
-                }, DispatcherPriority.Background);
-            }
+        var hasSaved = _settings.WindowX != int.MinValue && _settings.WindowY != int.MinValue;
+
+        // 两个「当作没摆过」的情况：
+        // 1. 存的是 (0,0)——老版本拿不到屏幕信息时写进去的，之后就一直停在左上角；
+        // 2. 存的位置落在所有屏幕之外（换了显示器、拔了副屏），按原样摆会看不见。
+        var savedPositionUsable = hasSaved
+                                  && (_settings.WindowX != 0 || _settings.WindowY != 0)
+                                  && Screens.ScreenFromPoint(new PixelPoint(_settings.WindowX, _settings.WindowY))
+                                      is not null;
+
+        if (savedPositionUsable)
+        {
+            Position = new PixelPoint(_settings.WindowX, _settings.WindowY);
+            _positionReady = true;
         }
         else
         {
-            Position = new PixelPoint(_settings.WindowX, _settings.WindowY);
+            _defaultPositionPending = true;
+
+            // 先摆一次，首帧不至于从别处滑过来。
+            TryPlaceAtDefaultCorner(final: false);
+
+            // 再等布局真正落地后摆一次：窗口刚显示时会把默认尺寸 1024x768 当窗口大小
+            // 去夹位置，靠底边的坐标会被硬抬上去；这一遍用最终尺寸重算，把它放回去。
+            Dispatcher.UIThread.Post(
+                () => TryPlaceAtDefaultCorner(final: true),
+                DispatcherPriority.Loaded);
         }
 
         ClampToScreen();
@@ -1226,6 +1256,54 @@ public class ToolboxWindow : Window
 
         _topmost = new TopmostEnforcer(this);
         _topmost.Attach();
+    }
+
+    /// <summary>
+    /// 摆到默认的左下角；这一步在窗口刚打开时可能拿不到屏幕，所以会重试。
+    /// </summary>
+    /// <remarks>
+    /// 摆好之前 <see cref="_positionReady"/> 一直是 <c>false</c>，
+    /// <see cref="CapturePosition"/> 什么都不会写，避免把临时的 (0,0) 存进设置。
+    /// </remarks>
+    /// <param name="final">
+    /// <c>true</c> 表示这是布局落地后的最终一次：摆好就落盘并通知设置。
+    /// <c>false</c> 只负责先摆个大概，落盘留给 <c>final</c>。
+    /// </param>
+    private void TryPlaceAtDefaultCorner(bool final)
+    {
+        if (!_defaultPositionPending)
+        {
+            return;
+        }
+
+        if (!PlaceAtDefaultCorner())
+        {
+            _placementTimer ??= CreatePlacementTimer();
+            _placementTimer.Start();
+            return;
+        }
+
+        _positionReady = true;
+
+        if (!final)
+        {
+            return;
+        }
+
+        _defaultPositionPending = false;
+        _placementTimer?.Stop();
+        CaptureAnchor();
+
+        // 摆好就立刻落盘：以后启动直接按存下来的坐标摆，不用再算一遍。
+        CapturePosition();
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private DispatcherTimer CreatePlacementTimer()
+    {
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        timer.Tick += (_, _) => TryPlaceAtDefaultCorner(final: true);
+        return timer;
     }
 
     /// <summary>
@@ -1246,7 +1324,10 @@ public class ToolboxWindow : Window
 
         var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
         var margin = (int)Math.Round(48 * scaling);
-        var size = (int)Math.Ceiling(_settings.Diameter * scaling);
+        // 高度用窗口的真实高度，别用圆钮直径：展开前窗口比圆钮高、
+        // 里面有内边距，按直径算会贴着底边往下多出几个像素。
+        var height = Bounds.Height > 0 ? Bounds.Height : _settings.Diameter;
+        var size = (int)Math.Ceiling(height * scaling);
 
         Position = new PixelPoint(
             screen.WorkingArea.X + margin,
@@ -1302,6 +1383,13 @@ public class ToolboxWindow : Window
     /// </remarks>
     public void CapturePosition()
     {
+        // 位置还没确定（默认位置正在等屏幕信息）就别写：写进去的会是临时的 (0,0)，
+        // 而且一旦存下来，下次启动就把它当成"用户摆过的位置"，默认位置再也不生效。
+        if (!_positionReady)
+        {
+            return;
+        }
+
         CaptureAnchor();
 
         var scaling = CurrentScaling;

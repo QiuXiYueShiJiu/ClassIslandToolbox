@@ -27,6 +27,7 @@
     <Compile Include="../../src/ClassIsland.Toolbox/Models/JsonStorage.cs" />
     <Compile Include="../../src/ClassIsland.Toolbox/Models/ShortcutItem.cs" />
     <Compile Include="../../src/ClassIsland.Toolbox/Models/PickStats.cs" />
+    <Compile Include="../../src/ClassIsland.Toolbox/Models/PhraseBank.cs" />
     <Compile Include="../../src/ClassIsland.Toolbox/Services/RosterService.cs" />
     <Compile Include="../../src/ClassIsland.Toolbox/Services/ShortcutRunner.cs" />
     <Compile Include="../../src/ClassIsland.Toolbox/Services/ShortcutPathResolver.cs" />

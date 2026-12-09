@@ -67,6 +67,8 @@ internal static class Program
         TestRosterParsing();
         TestPickStatsStorage();
         TestPickUndo();
+        TestPhraseBank();
+        TestDefaultPlacement();
 
         Console.WriteLine(_failures == 0 ? "UI 冒烟测试通过。" : $"UI 冒烟测试有 {_failures} 处失败。");
         return _failures == 0 ? 0 : 1;
@@ -178,6 +180,11 @@ internal static class Program
             Name = "CI设置", Kind = ShortcutKind.ClassIslandUri,
             Target = "classisland://app/settings"
         });
+
+        // 几何测试要一个"四周都有空"的位置：贴着屏幕左边展开时，窗口为了不越界
+        // 一定会被推回来，圆钮跟着偏——那是屏幕边缘的限制，不是摆位置的 bug。
+        settings.WindowX = 900;
+        settings.WindowY = 400;
 
         var roster = new RosterService(Path.Combine(dir, "名单.txt"));
         var stats = new PickStats();
@@ -1028,6 +1035,26 @@ internal static class Program
 
             Capture(window, "reveal.png", "幸运抽签结果：单朵云 + 人名");
 
+            // 长文案：字号要按屏幕自动缩，窗口不能糊出屏幕。
+            {
+                var longText = string.Concat(
+                    Enumerable.Repeat("这道题请张三同学来讲讲你的思路，大家注意听", 6));
+                Invoke(window, "ShowName", longText, 148.0, TimeSpan.FromSeconds(30));
+                Settle(window);
+                Thread.Sleep(120);
+                Dispatcher.UIThread.RunJobs();
+
+                var nameText = Field<TextBlock>(window, "_nameText");
+                var screen = window.Screens.Primary;
+                var screenWidth = screen is null
+                    ? 1920
+                    : screen.WorkingArea.Width / (screen.Scaling <= 0 ? 1 : screen.Scaling);
+
+                Check(nameText.FontSize < 148, $"长文案会把字号缩下来（148 → {nameText.FontSize:F0}）");
+                Check(window.Bounds.Width <= screenWidth,
+                    $"长文案不糊出屏幕（宽 {window.Bounds.Width:F0} ≤ {screenWidth:F0}）");
+            }
+
             RevealWindow.CloseCurrent();
             Dispatcher.UIThread.RunJobs();
         }
@@ -1701,6 +1728,125 @@ internal static class Program
         catch (Exception ex)
         {
             Fail("撤回测试抛异常: " + ex);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+            }
+            catch (Exception)
+            {
+                // 清理失败不影响断言结果。
+            }
+        }
+    }
+
+    /// <summary>
+    /// 从没摆过的窗口落在屏幕左下角，并且立刻把位置记下来（而不是存成 (0,0) 这种临时值）。
+    /// </summary>
+    private static void TestDefaultPlacement()
+    {
+        Console.WriteLine("== 默认位置 ==");
+
+        var settings = new ToolboxSettings();
+        var roster = new RosterService(Path.Combine(Path.GetTempPath(), "tbtest-default-" + Guid.NewGuid().ToString("N") + ".txt"));
+        var stats = new PickStats();
+
+        var window = new ToolboxWindow(settings, roster, stats);
+        window.Show();
+        Settle(window);
+        Capture(window, "toolbox-default.png", "从没摆过位置时：落在屏幕左下角");
+
+        var screen = window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary;
+        Check(screen is not null, "能拿到屏幕信息");
+        if (screen is not null)
+        {
+            var sc = screen.Scaling <= 0 ? 1 : screen.Scaling;
+            var margin = 48 * sc;
+            var width = window.Bounds.Width * sc;
+            var height = window.Bounds.Height * sc;
+
+            Check(Math.Abs(window.Position.X - (screen.WorkingArea.X + margin)) <= 2,
+                $"默认贴着左边（x={window.Position.X:F0}，期望 {screen.WorkingArea.X + margin:F0}）");
+            Check(Math.Abs(window.Position.Y + height - (screen.WorkingArea.Bottom - margin)) <= 2,
+                $"默认贴着底边（y={window.Position.Y:F0}，底 {window.Position.Y + height:F0}，期望 {screen.WorkingArea.Bottom - margin:F0}）");
+            Check(window.Position.X >= screen.Bounds.X && window.Position.X + width <= screen.Bounds.Right,
+                "默认位置完整落在屏幕里");
+        }
+
+        Check(settings.WindowX != int.MinValue && settings.WindowY != int.MinValue,
+            "默认位置立刻记进设置（重启后不会又算一遍）");
+        Check(settings.WindowX != 0 || settings.WindowY != 0,
+            "记下的不是临时的 (0,0)");
+
+        window.Close();
+    }
+
+    /// <summary>
+    /// 自定义点名文案：一行一条、注释跳过、占位符替换、随机不连续重复、没有文案时回退名字。
+    /// </summary>
+    private static void TestPhraseBank()
+    {
+        Console.WriteLine("== 点名文案 ==");
+
+        var dir = Path.Combine(Path.GetTempPath(), "tbtest-phrases-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "提醒文案.txt");
+            File.WriteAllLines(path, new[]
+            {
+                "# 注释不参与",
+                "",
+                "请 {name} 同学回答这个问题",
+                "  有请 {name}！  ",
+                "大家安静"
+            });
+
+            var bank = new PhraseBank(path);
+            Check(bank.Count == 3, $"空行和注释被跳过（{bank.Count} 条）");
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < 60; i++)
+            {
+                seen.Add(bank.Pick("张三"));
+            }
+
+            Check(seen.All(x => !x.Contains(PhraseBank.NamePlaceholder, StringComparison.Ordinal)),
+                "占位符都替换掉了");
+            Check(seen.Contains("请 张三 同学回答这个问题"), "带占位符的文案能填名字");
+            Check(seen.Contains("有请 张三！"), "首尾空白被去掉");
+            Check(seen.Contains("大家安静"), "不带占位符的文案原样显示");
+
+            var repeats = 0;
+            var last = bank.Pick("李四");
+            for (var i = 0; i < 80; i++)
+            {
+                var now = bank.Pick("李四");
+                if (now == last)
+                {
+                    repeats++;
+                }
+
+                last = now;
+            }
+
+            Check(repeats == 0, "连续两次不会挑到同一条");
+
+            var empty = new PhraseBank(Path.Combine(dir, "不存在.txt"));
+            Check(empty.Count == 0 && empty.Pick("王五") == "王五", "没有文案时直接用名字");
+
+            File.WriteAllLines(path, new[] { "只留一条 {name}" });
+            bank.Reload();
+            Check(bank.Count == 1 && bank.Pick("赵六") == "只留一条 赵六", "改完文件重载立刻生效");
+        }
+        catch (Exception ex)
+        {
+            Fail("文案测试抛异常: " + ex);
         }
         finally
         {

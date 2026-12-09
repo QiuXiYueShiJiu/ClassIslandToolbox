@@ -10,7 +10,7 @@
 
 <img src="docs/screenshots/toolbar-expanded.png" width="760" alt="展开状态">
 
-[![Release](https://img.shields.io/badge/release-v1.4.2-4a90d9)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.5.0-4a90d9)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-6d8398)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-9aadbe)](#兼容性)
 
@@ -42,6 +42,17 @@
 **抽错了能撤回，撤哪几抽都行。** 每一抽都会记下是谁、什么时候、第几轮、当时名单有多少人、有没有顺带翻轮；统计窗口里有一份**完整的抽签记录列表**（一行一抽，可滚动翻到任意一条），点行选中要撤的那几抽，再按「撤回选中」一次退掉，也可以按「撤回上一抽」从最近一条往回撤。撤回后次数、轮次、本轮进度、「上次抽中」「最近抽过」都会按剩下的历史重新算出来，撤掉中间那一条不会把后面的记录带歪。自动翻轮的那一抽也能撤 —— 轮次退回上一轮，本轮恢复成抽满时的样子。旧版本留下的统计文件照常能读，补一次设置里的本轮进度后也能撤。
 
 <img src="docs/screenshots/rollcall.png" width="420" alt="幸运抽签结果">
+
+### 自定义点名文案
+
+通知里那句「请 X 同学回答这个问题」，和中央大字窗口里的大字，都可以换成你自己写的：
+
+- 插件设置 →「点名文案」→「打开文件」，改 txt：**一行一条**，空行和 `#` 开头的行会被跳过
+- 想在文案里放名字，就写占位符 `{name}`，比如 `请 {name} 同学来黑板上写一下这道题`；不写就整条原样显示
+- 保存后点「重载」立刻生效，不用重启 ClassIsland
+- 每次从文件里随机挑一条，不会连着两次挑到同一条
+
+中央大字窗口按屏幕大小自动调字号，**长文案会缩小，但不会糊出屏幕**。
 
 ### 屏幕批注
 
@@ -129,7 +140,7 @@ dotnet build src/ClassIsland.Toolbox/ClassIsland.Toolbox.csproj -c Release
 
 ### 测试
 
-`tests/TbTest` 是一个**无头 Avalonia** 的 UI 冒烟测试，205 项断言，会真的把工具条和设置页画一遍并截图到 `/tmp/tbshots`：
+`tests/TbTest` 是一个**无头 Avalonia** 的 UI 冒烟测试，222 项断言，会真的把工具条和设置页画一遍并截图到 `/tmp/tbshots`：
 
 ```bash
 dotnet run --project tests/TbTest/TbTest.csproj -c Release

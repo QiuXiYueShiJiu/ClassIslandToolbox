@@ -1,4 +1,4 @@
-// 教学助手 v1.4.2.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
@@ -284,6 +284,56 @@ public partial class ToolboxSettingsPage : SettingsPageBase, INotifyPropertyChan
             return $"共 {names.Count} 人，累计幸运抽签 {stats.TotalPicks} 次；" +
                    $"最少 {min} 次 / 最多 {max} 次 / 平均 {average:F2} 次。" +
                    (max - min <= 1 ? "（已均衡）" : $"\n还差 {max - min} 次拉平，继续幸运抽签就会慢慢靠近。");
+        }
+    }
+
+    public string RevealPhrasesSummary => BuildPhrasesSummary(
+        _service?.RevealPhrasesPath, _service?.RevealPhraseCount ?? 0,
+        "点亮屏幕中央那句大字");
+
+    public string NotifyPhrasesSummary => BuildPhrasesSummary(
+        _service?.NotifyPhrasesPath, _service?.NotifyPhraseCount ?? 0,
+        "推到 ClassIsland 主界面的那条提醒");
+
+    /// <summary>文案文件的说明：路径 + 当前条数 + 写法。</summary>
+    private static string BuildPhrasesSummary(string? path, int count, string what)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return "插件未就绪。";
+        }
+
+        return count == 0
+            ? $"{path}\n一行一条，随机抽一条；想带名字就写 {PhraseBank.NamePlaceholder}。还没有文案，现在直接用抽到的名字。"
+            : $"{path}\n一行一条，随机抽一条；想带名字就写 {PhraseBank.NamePlaceholder}。当前 {count} 条，{what}时随机选一条。";
+    }
+
+    private void OnOpenRevealPhrases(object? sender, RoutedEventArgs e) =>
+        OpenFile(_service?.RevealPhrasesPath);
+
+    private void OnOpenNotifyPhrases(object? sender, RoutedEventArgs e) =>
+        OpenFile(_service?.NotifyPhrasesPath);
+
+    private void OnReloadPhrases(object? sender, RoutedEventArgs e)
+    {
+        _service?.ReloadPhrases();
+        Raise(nameof(RevealPhrasesSummary), nameof(NotifyPhrasesSummary));
+    }
+
+    private static void OpenFile(string? path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception)
+        {
+            // 没有关联程序就算了，路径就写在描述里。
         }
     }
 

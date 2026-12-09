@@ -37,6 +37,11 @@ public class ToolboxHostService
     public string RosterPath => "/tmp/名单.txt";
     public string StatsPath => "/tmp/幸运抽签统计.json";
     public string ConfigFolder => "/tmp";
+    public string NotifyPhrasesPath => "/tmp/提醒文案.txt";
+    public string RevealPhrasesPath => "/tmp/中心文案.txt";
+    public int NotifyPhraseCount => 0;
+    public int RevealPhraseCount => 0;
+    public void ReloadPhrases() { }
     public void SaveSettings() { }
     public void SaveStats() { }
     public void SaveAll() { }

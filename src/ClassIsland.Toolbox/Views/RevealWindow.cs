@@ -1,5 +1,6 @@
-// 教学助手 v1.4.2.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
+// 教学助手 v1.5.0.0 —— ClassIsland 置顶工具条插件：幸运抽签、屏幕批注、自定义快捷方式
 using System;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
@@ -234,12 +235,62 @@ public class RevealWindow : Window
     /// <summary>复用当前窗口显示一个名字。</summary>
     private void ShowName(string name, double fontSize, TimeSpan hold)
     {
+        // 自定义文案可能是一整句话，按原字号会糊满半个屏幕，先按屏幕大小挑字号。
+        var (size, maxWidth) = FitToScreen(name, fontSize);
+
         _nameText.Text = name;
-        _nameText.FontSize = fontSize;
-        _lead.FontSize = fontSize * 0.24;
-        _lead.Margin = new Thickness(fontSize * 0.10, 0, 0, fontSize * 0.08);
-        ApplyScale(fontSize);
+        _nameText.FontSize = size;
+        _nameText.MaxWidth = maxWidth;
+        _lead.FontSize = size * 0.24;
+        _lead.Margin = new Thickness(size * 0.10, 0, 0, size * 0.08);
+        ApplyScale(size);
         Bump(hold);
+    }
+
+    /// <summary>
+    /// 按屏幕能给的最大空间给长文案挑一个放得下的字号。
+    /// </summary>
+    /// <remarks>
+    /// 从设定字号往下缩，直到折行后的高度放得下；最多缩到原来的三分之一，
+    /// 再长就交给折行。拿不到屏幕信息时退回原来的固定逻辑，不缩。
+    /// </remarks>
+    private (double FontSize, double MaxWidth) FitToScreen(string text, double fontSize)
+    {
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null)
+        {
+            return (fontSize, Math.Max(280, fontSize * 4.6));
+        }
+
+        var scaling = screen.Scaling <= 0 ? 1.0 : screen.Scaling;
+        var maxWidth = Math.Min(screen.WorkingArea.Width / scaling * 0.72, 1500);
+        var maxHeight = Math.Min(screen.WorkingArea.Height / scaling * 0.55, 900);
+
+        var minimum = fontSize / 3;
+        var size = fontSize;
+        while (size > minimum && MeasureHeight(text, size, maxWidth) > maxHeight)
+        {
+            size *= 0.92;
+        }
+
+        return (Math.Max(size, minimum), maxWidth);
+    }
+
+    /// <summary>按给定字号和最大宽度折行后有多高。</summary>
+    private static double MeasureHeight(string text, double fontSize, double maxWidth)
+    {
+        var formatted = new FormattedText(
+            text,
+            CultureInfo.CurrentCulture,
+            FlowDirection.LeftToRight,
+            new Typeface(UiFont),
+            fontSize,
+            Brushes.Black)
+        {
+            MaxTextWidth = maxWidth
+        };
+
+        return formatted.Height;
     }
 
     /// <summary>缩一下再弹回来，给出「换了一个」的反馈，比原地换内容更容易察觉。</summary>

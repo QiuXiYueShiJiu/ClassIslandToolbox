@@ -131,6 +131,36 @@
                 </controls:SettingsExpander.Footer>
             </controls:SettingsExpander>
 
+            <controls:SettingsExpander IconSource="{ci:FluentIconSource &#xE8BD;}"
+                                       Header="中心大字文案"
+                                       Description="{Binding RevealPhrasesSummary}">
+                <controls:SettingsExpander.Footer>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="OnOpenRevealPhrases">
+                            <ci:IconText Glyph="&#xE8E5;" Text="打开文件"/>
+                        </Button>
+                        <Button Click="OnReloadPhrases">
+                            <ci:IconText Glyph="&#xE117;" Text="重载"/>
+                        </Button>
+                    </StackPanel>
+                </controls:SettingsExpander.Footer>
+            </controls:SettingsExpander>
+
+            <controls:SettingsExpander IconSource="{ci:FluentIconSource &#xE7E7;}"
+                                       Header="通知文案"
+                                       Description="{Binding NotifyPhrasesSummary}">
+                <controls:SettingsExpander.Footer>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Click="OnOpenNotifyPhrases">
+                            <ci:IconText Glyph="&#xE8E5;" Text="打开文件"/>
+                        </Button>
+                        <Button Click="OnReloadPhrases">
+                            <ci:IconText Glyph="&#xE117;" Text="重载"/>
+                        </Button>
+                    </StackPanel>
+                </controls:SettingsExpander.Footer>
+            </controls:SettingsExpander>
+
             </StackPanel>
 
             <Separator Margin="0 12 0 4"/>
